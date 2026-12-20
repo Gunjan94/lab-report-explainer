@@ -1,0 +1,52 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 638 >>
+stream
+BT
+/F1 12 Tf
+1 0 0 1 40 760 Tm (SAMPLE LAB \(FICTIONAL DEMO DATA\)) Tj
+1 0 0 1 40 738 Tm (Patient: Sample Patient) Tj
+1 0 0 1 40 720 Tm (Collected: 2025-06-01) Tj
+1 0 0 1 40 692 Tm (Hemoglobin) Tj
+1 0 0 1 230 692 Tm (10.9) Tj
+1 0 0 1 300 692 Tm (g/dL) Tj
+1 0 0 1 380 692 Tm (12.0 - 15.5) Tj
+1 0 0 1 40 672 Tm (Glucose, Fasting) Tj
+1 0 0 1 230 672 Tm (92) Tj
+1 0 0 1 300 672 Tm (mg/dL) Tj
+1 0 0 1 380 672 Tm (70 - 99) Tj
+1 0 0 1 40 652 Tm (LDL Cholesterol) Tj
+1 0 0 1 230 652 Tm (131) Tj
+1 0 0 1 300 652 Tm (mg/dL) Tj
+1 0 0 1 380 652 Tm (<100) Tj
+1 0 0 1 40 632 Tm (Ferritin) Tj
+1 0 0 1 230 632 Tm (40) Tj
+1 0 0 1 300 632 Tm (ng/mL) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000929 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+999
+%%EOF
