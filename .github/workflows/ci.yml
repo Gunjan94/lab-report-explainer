@@ -20,7 +20,7 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci
       - name: Type-check
-        run: npm run lint
+        run: npm run typecheck
       - name: Unit tests
         run: npm test
       - name: Production build
@@ -29,6 +29,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Browser tests
         run: npm run test:e2e
+      - name: Audit production dependencies
+        run: npm audit --omit=dev
       - name: Upload browser test output
         if: failure()
         uses: actions/upload-artifact@v4

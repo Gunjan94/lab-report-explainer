@@ -10,10 +10,78 @@ async function openTab(page: Page, name: string) {
   await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name }).click();
 }
 
+// Any console error, uncaught error or CSP violation fails the test.
+const problems: string[] = [];
+
 test.beforeEach(async ({ page }) => {
+  problems.length = 0;
+  page.on("console", (msg) => {
+    if (msg.type() === "error") problems.push(`console: ${msg.text()}`);
+  });
+  page.on("pageerror", (err) => problems.push(`pageerror: ${err.message}`));
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
+});
+
+test.afterEach(() => {
+  expect(problems).toEqual([]);
+});
+
+test("the built page carries a Content-Security-Policy without external sources", async ({ page }) => {
+  const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute("content");
+  expect(csp).toContain("default-src 'none'");
+  expect(csp).not.toMatch(/https?:/);
+});
+
+test("lines that cannot be read raise a banner and are counted, and a flag conflict is never shown as In range", async ({ page }) => {
+  await page.getByLabel("Or paste the report text").fill(
+    [
+      "Collected: 2025-01-15",
+      "Potassium 4,2 mmol/L 3,5 - 5,0",
+      "HIV 1/2 Antibody: Reactive",
+      "Urine Glucose: Positive (++)",
+      "Glucose 5.0 H mmol/L 3.9-5.5",
+      "Hemoglobin 12.5 g/dL M: 13.5-17.5 F: 12.0-15.5",
+    ].join("\n"),
+  );
+  await expect(page.getByTestId("unread-banner")).toContainText("3 lines were not read as results");
+  await page.getByRole("button", { name: "Extract and save report" }).click();
+
+  await expect(page.getByTestId("unread-banner")).toContainText("Reactive");
+  await expect(page.getByTestId("tile-unread")).toContainText("3");
+  await expect(page.getByTestId("tile-conflict")).toContainText("1");
+  const glucose = page.getByTestId("result-row").filter({ has: page.getByLabel("Test name, Glucose") });
+  await expect(glucose).toHaveAttribute("data-status", "conflict");
+  await expect(glucose).toContainText("Conflicts with lab flag");
+  await expect(glucose).not.toContainText("In range");
+  const hb = page.getByTestId("result-row").filter({ has: page.getByLabel("Test name, Hemoglobin") });
+  await expect(hb).toContainText("Range depends on sex/age: unknown");
+  await expect(hb).toHaveAttribute("data-status", "unknown");
+
+  await openTab(page, "Questions");
+  await expect(page.getByTestId("unread-banner")).toBeVisible();
+});
+
+test("saved data that cannot be read is backed up, reported and not overwritten", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("lablens.v1", "{this is corrupt but valuable"));
+  await page.reload();
+  await expect(page.getByTestId("storage-problem")).toContainText("could not be read");
+  await page.getByRole("button", { name: "Load sample reports" }).click();
+  const stored = await page.evaluate(() => ({ backup: localStorage.getItem("lablens.v1.bak"), main: localStorage.getItem("lablens.v1") }));
+  expect(stored.backup).toBe("{this is corrupt but valuable");
+  expect(stored.main).toContain("Sample report A");
+});
+
+test("text over the size limit is refused with a message", async ({ page }) => {
+  // Playwright's own fill() is very slow for 240,000 characters in a textarea, so set the value directly.
+  await page.locator("#paste").evaluate((el) => {
+    const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    setValue.call(el, "Glucose 104 mg/dL 70-99\n".repeat(10000));
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await expect(page.getByTestId("unread-banner")).toContainText("longer than");
+  await expect(page.getByRole("button", { name: "Extract and save report" })).toBeDisabled();
 });
 
 test("samples show out-of-range, in-range and unknown states, a trend chart, and the disclaimer on every screen", async ({ page }) => {

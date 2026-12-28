@@ -13,7 +13,7 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["vitest/globals"]
+    "types": ["vitest/globals", "node"]
   },
-  "include": ["src", "tests"]
+  "include": ["src", "tests", "e2e", "e2e-screenshots", "vite.config.ts", "playwright.config.ts", "playwright.screenshots.config.ts"]
 }

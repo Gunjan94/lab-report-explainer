@@ -14,9 +14,9 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   webServer: {
-    command: "npm run dev -- --port 5191 --strictPort",
+    command: "npm run build && npm run preview -- --port 5191 --strictPort",
     url: "http://127.0.0.1:5191",
     reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
+    timeout: 120_000,
   },
 });

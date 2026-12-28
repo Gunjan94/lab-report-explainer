@@ -11,10 +11,11 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "lint": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "lint": "npm run typecheck",
     "fixtures": "node scripts/make-sample-pdf.mjs",
     "screenshots": "playwright test -c playwright.screenshots.config.ts",
-    "check": "npm run lint && npm test && npm run build && npm run test:e2e"
+    "check": "npm run typecheck && npm test && npm run build && npm run test:e2e && npm audit --omit=dev"
   },
   "dependencies": {
     "pdfjs-dist": "^4.10.38",
@@ -23,11 +24,15 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
+    "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.5.0",
     "typescript": "^5.8.0",
     "vite": "^6.3.0",
     "vitest": "^3.1.0"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

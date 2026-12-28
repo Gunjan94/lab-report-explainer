@@ -13,9 +13,9 @@ export default defineConfig({
     deviceScaleFactor: 1,
   },
   webServer: {
-    command: "npm run dev -- --port 5192 --strictPort",
+    command: "npm run build && npm run preview -- --port 5192 --strictPort",
     url: "http://127.0.0.1:5192",
     reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
+    timeout: 120_000,
   },
 });
