@@ -1,4 +1,12 @@
-export type Status = "low" | "high" | "normal" | "unknown";
+/** "conflict" means the lab's printed flag disagrees with the status computed from the printed range. */
+export type Status = "low" | "high" | "normal" | "unknown" | "conflict";
+
+/**
+ * Why no range was taken from a line that has more than one candidate.
+ * - sex-age: the line carries ranges for different sexes or ages
+ * - several: more than one range or comparator on the line
+ */
+export type RangeIssue = "" | "sex-age" | "several";
 
 /** A numeric reference range. A missing bound means the range is open on that side. */
 export interface ParsedRange {
@@ -28,6 +36,8 @@ export interface LabResult {
   rangeText: string;
   range: ParsedRange | null;
   rangeSource: RangeSource;
+  /** Set when the line had several candidate ranges and none was chosen. */
+  rangeIssue: RangeIssue;
   /** Flag printed by the lab (H, L, HIGH, LOW...), kept only as provenance. */
   printedFlag: string;
   /** The untouched line the result was extracted from. Empty for manual rows. */

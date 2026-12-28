@@ -1,10 +1,11 @@
 import { formatDate } from "./dates";
-import { classify } from "./ranges";
+import { resultStatus } from "./ranges";
+import { parseReportText } from "./parser";
 import { buildSeries, rangeMovement } from "./trends";
 import { normalizeTestName } from "./names";
 import type { LabResult, Report } from "./types";
 
-export type QuestionGroup = "out-of-range" | "unknown-range" | "trend" | "general";
+export type QuestionGroup = "out-of-range" | "unknown-range" | "unchecked" | "trend" | "general";
 
 export interface Question {
   id: string;
@@ -17,6 +18,7 @@ export interface Question {
 export const GROUP_TITLES: Record<QuestionGroup, string> = {
   "out-of-range": "Results outside the printed range",
   "unknown-range": "Results with no printed range",
+  unchecked: "Lines LabLens could not read or check",
   trend: "Changes between reports",
   general: "General questions",
 };
@@ -38,7 +40,7 @@ export function generateQuestions(report: Report, allReports: Report[]): Questio
   const named = report.results.filter((r) => r.name.trim() !== "");
 
   for (const r of named) {
-    const status = classify(r.value, r.range);
+    const status = resultStatus(r);
     if (status !== "high" && status !== "low") continue;
     const side = status === "high" ? "above" : "below";
     const rangeNote = r.rangeSource === "manual" ? `the range I entered (${r.rangeText})` : `the range printed on my report (${r.rangeText})`;
@@ -50,7 +52,7 @@ export function generateQuestions(report: Report, allReports: Report[]): Questio
     });
   }
 
-  const unknown = named.filter((r) => classify(r.value, r.range) === "unknown");
+  const unknown = named.filter((r) => resultStatus(r) === "unknown");
   const numericUnknown = unknown.filter((r) => r.value !== null);
   const nonNumeric = unknown.filter((r) => r.value === null && r.valueText.trim() !== "");
   for (const r of numericUnknown.slice(0, 6)) {
@@ -75,6 +77,32 @@ export function generateQuestions(report: Report, allReports: Report[]): Questio
       group: "unknown-range",
       text: `My report lists ${r.name} as "${r.valueText}${r.unit ? ` ${r.unit}` : ""}". How should I read a value written this way?`,
       evidence: `${r.name}: "${r.valueText}" is not a plain number (${where(r)})`,
+    });
+  }
+
+  for (const r of named.filter((x) => resultStatus(x) === "conflict")) {
+    qs.push({
+      id: `conflict-${r.id}`,
+      group: "unchecked",
+      text: `The lab printed the flag "${r.printedFlag}" next to my ${r.name} (${show(r)}), but the range I read from my report (${r.rangeText}) points the other way. Which one is right, and what range does the lab use?`,
+      evidence: `${r.name}: ${show(r)}, lab flag ${r.printedFlag}, range ${r.rangeText} (${where(r)})`,
+    });
+  }
+  const unread = parseReportText(report.rawText).unread;
+  for (const u of unread.slice(0, 6)) {
+    qs.push({
+      id: `unread-${u.lineNumber}`,
+      group: "unchecked",
+      text: `This line of my report was not read by the app: "${u.text.slice(0, 120)}". What is the result, and is it inside the lab's range?`,
+      evidence: `Line ${u.lineNumber} of the report text was not read as a result`,
+    });
+  }
+  if (unread.length > 6) {
+    qs.push({
+      id: "unread-more",
+      group: "unchecked",
+      text: `${unread.length - 6} more lines of my report were not read by the app. Could you go through them with me?`,
+      evidence: `${unread.length} lines not read`,
     });
   }
 

@@ -28,7 +28,7 @@ Ferritin                  22             ng/mL       13 - 150
 Vitamin B12               450            pg/mL
 
 Page 1 of 1
-This is fictional sample data for software demonstration only.`,
+This is fictional sample data for software demonstration only. Ranges are illustrative, not clinical reference ranges.`,
   },
   {
     label: "Sample report B",
@@ -52,7 +52,7 @@ Creatinine: 0.9 mg/dL (Ref: 0.6-1.1)
 Ferritin: 17 ng/mL (Ref: 13-150)
 Vitamin B12: 470 pg/mL
 
-Fictional sample data for software demonstration only.`,
+Fictional sample data for software demonstration only. Ranges are illustrative, not clinical reference ranges.`,
   },
   {
     label: "Sample report C",
@@ -77,7 +77,7 @@ Ferritin | 12 | ng/mL
 Vitamin B12 | 480 | pg/mL
 CRP | <0.3 | mg/L
 
-Fictional sample data for software demonstration only.`,
+Fictional sample data for software demonstration only. Ranges are illustrative, not clinical reference ranges.`,
   },
 ];
 

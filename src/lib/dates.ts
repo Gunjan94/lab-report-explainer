@@ -4,6 +4,9 @@ const MONTHS: Record<string, number> = {
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MON = "(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\\.?";
 
+/** Something that looks like a numeric date, whether or not it can be read unambiguously. */
+const DATE_LIKE = /\b\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}\b/;
+
 function daysIn(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
@@ -44,11 +47,13 @@ export function findDate(text: string): string | null {
 export function detectReportDate(text: string): string {
   const lines = text.split(/\r?\n/).filter((l) => !/birth|\bdob\b/i.test(l));
   const tiers = [/collect|drawn|specimen|sampl|received/i, /report|date|test/i];
-  for (const tier of tiers) {
+  for (const [i, tier] of tiers.entries()) {
     for (const line of lines) {
       if (!tier.test(line)) continue;
       const d = findDate(line);
       if (d) return d;
+      // A collection line with a date that cannot be read one way must not fall through to the report date.
+      if (i === 0 && DATE_LIKE.test(line)) return "";
     }
   }
   return "";

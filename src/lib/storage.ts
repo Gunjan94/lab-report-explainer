@@ -1,7 +1,11 @@
 import { parseRange } from "./ranges";
-import type { LabResult, RangeSource, Report } from "./types";
+import type { LabResult, RangeIssue, RangeSource, Report } from "./types";
 
 export const STORAGE_KEY = "lablens.v1";
+/** Where an unreadable copy of the saved data is kept. An existing backup is never replaced. */
+export const BACKUP_KEY = "lablens.v1.bak";
+
+const RANGE_ISSUES: RangeIssue[] = ["", "sex-age", "several"];
 
 const SOURCES: RangeSource[] = ["printed", "manual", "none"];
 
@@ -25,6 +29,7 @@ function sanitizeResult(raw: unknown): LabResult | null {
     rangeText,
     range,
     rangeSource: range && source === "none" ? "manual" : rangeText ? source : "none",
+    rangeIssue: !range && RANGE_ISSUES.includes(r.rangeIssue as RangeIssue) ? (r.rangeIssue as RangeIssue) : "",
     printedFlag: str(r.printedFlag),
     sourceLine: str(r.sourceLine),
     lineNumber: typeof r.lineNumber === "number" && r.lineNumber >= 0 ? Math.floor(r.lineNumber) : 0,
@@ -54,14 +59,62 @@ export function sanitizeReports(raw: unknown): Report[] {
   return out;
 }
 
-export function loadReports(storage: Pick<Storage, "getItem"> = localStorage): Report[] {
+export interface LoadOutcome {
+  reports: Report[];
+  /** Plain-language description when saved data could not be fully read; "" when all was fine. */
+  problem: string;
+}
+
+type ReadWriteStorage = Pick<Storage, "getItem" | "setItem">;
+
+/** Copies the raw stored text to a backup key that does not exist yet. Returns the key, or "" on failure. */
+function backUp(raw: string, storage: ReadWriteStorage): string {
   try {
-    const text = storage.getItem(STORAGE_KEY);
-    if (!text) return [];
-    return sanitizeReports(JSON.parse(text));
+    let key = BACKUP_KEY;
+    for (let i = 2; storage.getItem(key) !== null; i++) key = `${BACKUP_KEY}.${i}`;
+    storage.setItem(key, raw);
+    return key;
   } catch {
-    return [];
+    return "";
   }
+}
+
+/**
+ * Reads saved reports. When the stored text is not valid, is not a list of reports (for example a newer
+ * format), or contains entries that had to be dropped, a copy is kept under a second key and the problem
+ * is described so the app can show it. The original value is not touched here.
+ */
+export function loadStored(storage: ReadWriteStorage = localStorage): LoadOutcome {
+  let raw: string | null;
+  try {
+    raw = storage.getItem(STORAGE_KEY);
+  } catch {
+    return { reports: [], problem: "Saved data could not be read because the browser refused access to its storage." };
+  }
+  if (!raw) return { reports: [], problem: "" };
+  let reports: Report[] = [];
+  let dropped = 0;
+  let unreadable = false;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      reports = sanitizeReports(parsed);
+      dropped = parsed.length - reports.length;
+    } else {
+      unreadable = true;
+    }
+  } catch {
+    unreadable = true;
+  }
+  if (!unreadable && dropped === 0) return { reports, problem: "" };
+  const key = backUp(raw, storage);
+  const kept = key ? `A copy was kept in this browser under the storage key "${key}" and will not be deleted.` : "A copy could not be made, so do not clear site data until you have looked at it.";
+  const what = unreadable ? "Saved data could not be read, so no saved reports are shown." : `${dropped} saved entr${dropped === 1 ? "y" : "ies"} could not be read and ${dropped === 1 ? "is" : "are"} not shown.`;
+  return { reports, problem: `${what} ${kept}` };
+}
+
+export function loadReports(storage: ReadWriteStorage = localStorage): Report[] {
+  return loadStored(storage).reports;
 }
 
 /** Returns false when the browser refused the write (quota, private mode). */

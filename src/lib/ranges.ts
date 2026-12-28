@@ -1,20 +1,32 @@
-import type { ParsedRange, Status } from "./types";
+import type { LabResult, ParsedRange, Status } from "./types";
 
-const NUM = "(\\d+(?:\\.\\d+)?)";
-const BETWEEN = new RegExp(`${NUM}\\s*(?:-|–|—|to)\\s*${NUM}`, "i");
-const COMPARATOR = new RegExp(`(<=|>=|≤|≥|<|>)\\s*${NUM}`);
+/**
+ * One number grammar for values and ranges: plain digits with an optional decimal part, or digits with
+ * three-digit thousands groups ("4,000", "11,000.5"). A decimal comma ("4,2") is not a number here.
+ */
+export const NUMBER_SRC = "\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?";
+const NUM = `(${NUMBER_SRC})`;
+const BETWEEN = new RegExp(`(?<![\\d.,])${NUM}\\s*(?:-|–|—|to)\\s*${NUM}(?!\\d)`, "i");
+const COMPARATOR = new RegExp(`(<=|>=|≤|≥|<|>)\\s*${NUM}(?!\\d)`);
+
+/** True when text has a comma between digits that is not a three-digit thousands group, such as "4,2". */
+export function hasDecimalComma(text: string): boolean {
+  return /\d,(?!\d{3}(?!\d))\d/.test(text);
+}
+
+const toNumber = (t: string) => Number(t.replace(/,/g, ""));
 
 /**
  * Parses printed reference range text such as "70-99", "70 – 99", "<100", ">= 60",
  * "(0.4 to 4.0)" or "Ref: 12.0-15.5". Returns null when the text is not a numeric range.
- * Inverted ranges (low greater than high) are rejected rather than repaired.
+ * Inverted ranges (low greater than high) and decimal commas are rejected rather than repaired.
  */
 export function parseRange(text: string): ParsedRange | null {
-  const t = text.replace(/,/g, "").trim();
-  if (!t) return null;
+  const t = text.trim();
+  if (!t || hasDecimalComma(t)) return null;
   const cmp = COMPARATOR.exec(t);
   if (cmp) {
-    const n = Number(cmp[2]);
+    const n = toNumber(cmp[2]);
     const op = cmp[1];
     if (op === "<" || op === "<=" || op === "≤") {
       return { low: null, high: n, lowInclusive: false, highInclusive: op !== "<" };
@@ -23,22 +35,36 @@ export function parseRange(text: string): ParsedRange | null {
   }
   const between = BETWEEN.exec(t);
   if (between) {
-    const low = Number(between[1]);
-    const high = Number(between[2]);
+    const low = toNumber(between[1]);
+    const high = toNumber(between[2]);
     if (low > high) return null;
     return { low, high, lowInclusive: true, highInclusive: true };
   }
   return null;
 }
 
+export interface RangeToken {
+  text: string;
+  index: number;
+  end: number;
+}
+
+/** Every range-looking fragment in free text, in order of appearance, without overlaps. */
+export function findRangeTokens(text: string): RangeToken[] {
+  const all: RangeToken[] = [];
+  for (const re of [COMPARATOR, BETWEEN]) {
+    const g = new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`);
+    for (const m of text.matchAll(g)) all.push({ text: m[0].trim(), index: m.index, end: m.index + m[0].length });
+  }
+  all.sort((a, b) => a.index - b.index);
+  const out: RangeToken[] = [];
+  for (const t of all) if (out.length === 0 || t.index >= out[out.length - 1].end) out.push(t);
+  return out;
+}
+
 /** Locates the first range-looking fragment in free text and returns it verbatim. */
 export function findRangeText(text: string): string | null {
-  const cmp = COMPARATOR.exec(text);
-  const between = BETWEEN.exec(text);
-  const candidates = [cmp, between].filter((m): m is RegExpExecArray => m !== null);
-  if (candidates.length === 0) return null;
-  candidates.sort((a, b) => a.index - b.index);
-  return candidates[0][0].trim();
+  return findRangeTokens(text)[0]?.text ?? null;
 }
 
 /** Classifies a value against a range. Without both a numeric value and a range the answer is "unknown". */
@@ -47,6 +73,19 @@ export function classify(value: number | null, range: ParsedRange | null): Statu
   if (range.low !== null && (value < range.low || (value === range.low && !range.lowInclusive))) return "low";
   if (range.high !== null && (value > range.high || (value === range.high && !range.highInclusive))) return "high";
   return "normal";
+}
+
+const FLAG_SIDE: Record<string, Status> = { H: "high", HH: "high", HIGH: "high", L: "low", LL: "low", LOW: "low" };
+
+/**
+ * The status shown to the user. It is the computed status, except that a printed lab flag which
+ * disagrees with it gives "conflict" so a row is never shown as reassuring when the lab said otherwise.
+ */
+export function resultStatus(r: Pick<LabResult, "value" | "range" | "printedFlag">): Status {
+  const computed = classify(r.value, r.range);
+  const flagged = FLAG_SIDE[r.printedFlag.toUpperCase()];
+  if (flagged && computed !== "unknown" && computed !== flagged) return "conflict";
+  return computed;
 }
 
 export function formatRange(range: ParsedRange | null): string {

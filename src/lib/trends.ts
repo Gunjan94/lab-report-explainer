@@ -1,5 +1,5 @@
 import { normalizeTestName } from "./names";
-import { classify } from "./ranges";
+import { resultStatus } from "./ranges";
 import { sameUnit } from "./units";
 import type { Direction, RangeMovement, Report, Status, TrendPoint, TrendSeries } from "./types";
 
@@ -10,7 +10,7 @@ function isOut(s: Status): boolean {
 }
 
 export function rangeMovement(prev: Status, last: Status): RangeMovement {
-  if (prev === "unknown" || last === "unknown") return "unclear";
+  if (prev === "unknown" || last === "unknown" || prev === "conflict" || last === "conflict") return "unclear";
   if (isOut(prev) && last === "normal") return "entered-range";
   if (prev === "normal" && isOut(last)) return "left-range";
   if (prev === "normal" && last === "normal") return "stayed-in-range";
@@ -20,7 +20,8 @@ export function rangeMovement(prev: Status, last: Status): RangeMovement {
 export function direction(prev: number, last: number): Direction {
   if (prev === last) return "stable";
   if (prev === 0) return last > prev ? "up" : "down";
-  const pct = ((last - prev) / Math.abs(prev)) * 100;
+  // Rounded so that a change of exactly 2% is not decided by floating-point noise.
+  const pct = Math.round(((last - prev) / Math.abs(prev)) * 100 * 1e6) / 1e6;
   if (Math.abs(pct) < STABLE_THRESHOLD_PCT) return "stable";
   return pct > 0 ? "up" : "down";
 }
@@ -56,7 +57,7 @@ export function buildSeries(reports: Report[]): TrendSeries[] {
         date: report.date,
         value: res.value,
         unit: res.unit,
-        status: classify(res.value, res.range),
+        status: resultStatus(res),
         range: res.range,
         rangeText: res.rangeText,
       });
