@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
-import { StackBar, countStatuses } from "../components/common";
+import { StackBar, UnreadBanner, countStatuses } from "../components/common";
 import { detectReportDate, formatDate } from "../lib/dates";
 import { makeId } from "../lib/ids";
-import { parseReportText } from "../lib/parser";
+import { parseReportText, type ParseOutcome } from "../lib/parser";
 import { extractPdfText } from "../lib/pdf";
 import type { ReportsApi } from "../hooks/useReports";
 import type { Report } from "../lib/types";
@@ -18,6 +18,7 @@ export function ReportsView({ api, openReview }: Props) {
   const [label, setLabel] = useState("");
   const [date, setDate] = useState("");
   const [message, setMessage] = useState<{ kind: "info" | "error" | "ok"; text: string } | null>(null);
+  const [outcome, setOutcome] = useState<ParseOutcome | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmId, setConfirmId] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -25,10 +26,17 @@ export function ReportsView({ api, openReview }: Props) {
   const applyText = (t: string, name: string) => {
     setText(t);
     setSourceName(name);
+    const parsed = parseReportText(t);
+    setOutcome(parsed);
+    if (parsed.tooLong) {
+      setDate("");
+      setMessage({ kind: "error", text: `This text has ${t.length.toLocaleString("en-US")} characters. Nothing was read, and it cannot be saved.` });
+      return;
+    }
     const detected = detectReportDate(t);
     setDate(detected);
     if (!label && name) setLabel(name.replace(/\.[^.]+$/, ""));
-    const n = parseReportText(t).results.length;
+    const n = parsed.results.length;
     setMessage({
       kind: "info",
       text: `${n} result${n === 1 ? "" : "s"} found.${detected ? ` Collection date detected: ${formatDate(detected)}.` : " No clear collection date was found. Please set one."}`,
@@ -56,7 +64,8 @@ export function ReportsView({ api, openReview }: Props) {
   };
 
   const save = () => {
-    const { results } = parseReportText(text);
+    const { results, tooLong } = parseReportText(text);
+    if (tooLong) return;
     const report: Report = {
       id: makeId("rep"),
       label: label.trim() || `Report ${api.reports.length + 1}`,
@@ -72,6 +81,7 @@ export function ReportsView({ api, openReview }: Props) {
     setLabel("");
     setDate("");
     setMessage(null);
+    setOutcome(null);
     openReview();
   };
 
@@ -89,7 +99,7 @@ export function ReportsView({ api, openReview }: Props) {
             <button className="btn btn-primary" onClick={api.loadSamples}>
               Load sample reports
             </button>
-            <span className="muted">Three fictional reports on different dates.</span>
+            <span className="muted">Three fictional reports on different dates. Their ranges are illustrative, not clinical (as of December 2026).</span>
           </div>
         </div>
         <div className="hero-art" aria-hidden="true">
@@ -135,6 +145,7 @@ export function ReportsView({ api, openReview }: Props) {
                 if (!t.trim()) {
                   setText(t);
                   setMessage(null);
+                  setOutcome(null);
                   return;
                 }
                 applyText(t, sourceName);
@@ -154,12 +165,13 @@ export function ReportsView({ api, openReview }: Props) {
           </div>
           {text.trim() && !date && <p className="note note-warn">Without a date this report cannot appear in trends.</p>}
           {message && (
-            <p className={`note note-${message.kind}`} role="status" data-testid="import-message">
+            <p className={`note note-${message.kind}`} role={message.kind === "error" ? "alert" : "status"} data-testid="import-message">
               {message.text}
             </p>
           )}
+          {outcome && <UnreadBanner lines={outcome.unread} tooLong={outcome.tooLong} />}
           <div className="row">
-            <button className="btn btn-primary" onClick={save} disabled={!text.trim() || busy}>
+            <button className="btn btn-primary" onClick={save} disabled={!text.trim() || busy || outcome?.tooLong === true}>
               Extract and save report
             </button>
           </div>
@@ -187,6 +199,7 @@ export function ReportsView({ api, openReview }: Props) {
                     <span className="lg lg-out">{c.out} outside range</span>
                     <span className="lg lg-normal">{c.normal} in range</span>
                     <span className="lg lg-unknown">{c.unknown} unknown</span>
+                    {c.conflict > 0 && <span className="lg lg-conflict">{c.conflict} conflict</span>}
                   </div>
                   <div className="row">
                     <button
@@ -223,7 +236,7 @@ export function ReportsView({ api, openReview }: Props) {
               );
             })}
           </ul>
-          {api.saveFailed && <p className="note note-error">The browser refused to save data (storage full or private mode). Export your reports before closing this tab.</p>}
+          {api.saveFailed && <p className="note note-error" role="alert">The browser refused to save data (storage full or private mode). Export your reports before closing this tab.</p>}
         </section>
       </div>
     </div>

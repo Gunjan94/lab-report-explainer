@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { loadReports, saveReports } from "../lib/storage";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { loadStored, saveReports } from "../lib/storage";
 import { createSampleReports } from "../lib/samples";
 import type { Report } from "../lib/types";
 
@@ -14,11 +14,16 @@ export function sortNewestFirst(reports: Report[]): Report[] {
 }
 
 export function useReports() {
-  const [reports, setReports] = useState<Report[]>(() => loadReports());
+  // Read storage once. A copy of unreadable data is made inside loadStored.
+  const [loaded] = useState(() => loadStored());
+  const [reports, setReports] = useState<Report[]>(loaded.reports);
+  const initial = useRef(reports);
   const [activeId, setActiveId] = useState<string>("");
   const [saveFailed, setSaveFailed] = useState(false);
 
   useEffect(() => {
+    // Do not write on first render: stored data that could not be read must not be replaced by an empty list.
+    if (reports === initial.current) return;
     setSaveFailed(!saveReports(reports));
   }, [reports]);
 
@@ -49,7 +54,7 @@ export function useReports() {
     setActiveId("");
   }, []);
 
-  return { reports, sorted, active, setActiveId, addReport, updateReport, deleteReport, loadSamples, clearAll, saveFailed };
+  return { reports, sorted, active, setActiveId, addReport, updateReport, deleteReport, loadSamples, clearAll, saveFailed, storageProblem: loaded.problem };
 }
 
 export type ReportsApi = ReturnType<typeof useReports>;

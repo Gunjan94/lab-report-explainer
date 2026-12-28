@@ -4,7 +4,9 @@ import { STATUS_LABEL } from "../lib/export";
 import { rangePosition } from "../lib/ranges";
 import type { LabResult, ParsedRange, Report, Status } from "../lib/types";
 import { formatDate } from "../lib/dates";
-import { classify } from "../lib/ranges";
+import { MAX_TEXT_CHARS } from "../lib/parser";
+import { resultStatus } from "../lib/ranges";
+import type { SkippedLine } from "../lib/parser";
 
 export function Logo() {
   return (
@@ -35,13 +37,43 @@ export function Footer() {
   );
 }
 
-const ICON: Record<Status, string> = { high: "▲", low: "▼", normal: "✓", unknown: "?" };
+const ICON: Record<Status, string> = { high: "▲", low: "▼", normal: "✓", unknown: "?", conflict: "!" };
 
-export function StatusBadge({ status }: { status: Status }) {
+export function StatusBadge({ status, label }: { status: Status; label?: string }) {
   return (
     <span className={`badge badge-${status}`} data-status={status}>
-      <span aria-hidden="true">{ICON[status]}</span> {STATUS_LABEL[status]}
+      <span aria-hidden="true">{ICON[status]}</span> {label ?? STATUS_LABEL[status]}
     </span>
+  );
+}
+
+/** Shown whenever lines of the report were not read as results, so nothing unread looks like "nothing found". */
+export function UnreadBanner({ lines, tooLong = false }: { lines: SkippedLine[]; tooLong?: boolean }) {
+  if (tooLong) {
+    return (
+      <p className="note note-error" role="alert" data-testid="unread-banner">
+        This text is longer than the {MAX_TEXT_CHARS.toLocaleString("en-US")} characters LabLens reads. Nothing was read. Split the report into parts.
+      </p>
+    );
+  }
+  if (lines.length === 0) return null;
+  const shown = lines.slice(0, 5);
+  return (
+    <div className="note note-error" role="alert" data-testid="unread-banner">
+      <strong>
+        {lines.length} line{lines.length === 1 ? " was" : "s were"} not read as results.
+      </strong>{" "}
+      They may include results LabLens cannot read: qualitative results (Negative, Positive, Reactive, Detected), numbers with a decimal comma, or lines it could not
+      match. Check them in the source report.
+      <ul className="unread-list">
+        {shown.map((l) => (
+          <li key={l.lineNumber}>
+            <span className="lineno">L{l.lineNumber}</span> <code>{l.text.slice(0, 160)}</code>
+          </li>
+        ))}
+      </ul>
+      {lines.length > shown.length && <span>and {lines.length - shown.length} more.</span>}
+    </div>
   );
 }
 
@@ -73,9 +105,9 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
 }
 
 export function countStatuses(results: LabResult[]) {
-  const c = { out: 0, high: 0, low: 0, normal: 0, unknown: 0 };
+  const c = { out: 0, high: 0, low: 0, normal: 0, unknown: 0, conflict: 0 };
   for (const r of results) {
-    const s = classify(r.value, r.range);
+    const s = resultStatus(r);
     c[s]++;
   }
   c.out = c.high + c.low;
@@ -86,10 +118,11 @@ export function StackBar({ results }: { results: LabResult[] }) {
   const c = countStatuses(results);
   const total = Math.max(1, results.length);
   return (
-    <div className="stackbar" role="img" aria-label={`${c.out} outside range, ${c.normal} in range, ${c.unknown} range unknown`}>
+    <div className="stackbar" role="img" aria-label={`${c.out} outside range, ${c.normal} in range, ${c.unknown} range unknown, ${c.conflict} conflicting with the lab flag`}>
       <span className="seg seg-out" style={{ width: `${(c.out / total) * 100}%` }} />
       <span className="seg seg-normal" style={{ width: `${(c.normal / total) * 100}%` }} />
       <span className="seg seg-unknown" style={{ width: `${(c.unknown / total) * 100}%` }} />
+      <span className="seg seg-conflict" style={{ width: `${(c.conflict / total) * 100}%` }} />
     </div>
   );
 }

@@ -7,7 +7,7 @@ const H = 340;
 const M = { left: 58, right: 28, top: 28, bottom: 56 };
 const INSET = 40; // keeps the first and last markers and their date labels inside the frame
 
-const COLOR: Record<Status, string> = { high: "#e0503f", low: "#e0503f", normal: "#0f766e", unknown: "#64748b" };
+const COLOR: Record<Status, string> = { high: "#e0503f", low: "#e0503f", normal: "#0f766e", unknown: "#64748b", conflict: "#b45309" };
 
 function niceTicks(min: number, max: number, count = 5): number[] {
   const span = max - min || 1;

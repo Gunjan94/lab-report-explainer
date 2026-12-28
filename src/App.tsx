@@ -40,6 +40,11 @@ export function App() {
         </nav>
       </header>
       <DisclaimerBar />
+      {api.storageProblem && (
+        <p className="note note-error storage-problem" role="alert" data-testid="storage-problem">
+          {api.storageProblem}
+        </p>
+      )}
       <main>
         {tab === "reports" && <ReportsView api={api} openReview={() => setTab("review")} />}
         {tab === "review" && <ReviewView api={api} goReports={() => setTab("reports")} />}

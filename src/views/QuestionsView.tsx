@@ -1,14 +1,17 @@
 import { useMemo, useState } from "react";
-import { EmptyState, ReportSelect } from "../components/common";
+import { EmptyState, ReportSelect, UnreadBanner } from "../components/common";
 import type { ReportsApi } from "../hooks/useReports";
 import { DISCLAIMER_SHORT } from "../lib/disclaimer";
 import { formatDate } from "../lib/dates";
+import { parseReportText } from "../lib/parser";
 import { GROUP_TITLES, generateQuestions, type QuestionGroup } from "../lib/questions";
 
 export function QuestionsView({ api, goReports }: { api: ReportsApi; goReports: () => void }) {
   const report = api.active;
   const [copied, setCopied] = useState(false);
   const questions = useMemo(() => (report ? generateQuestions(report, api.reports) : []), [report, api.reports]);
+
+  const unread = useMemo(() => (report ? parseReportText(report.rawText).unread : []), [report]);
 
   if (!report) {
     return (
@@ -46,6 +49,7 @@ export function QuestionsView({ api, goReports }: { api: ReportsApi; goReports: 
         </div>
         <ReportSelect id="q-report" reports={api.sorted} value={report.id} onChange={api.setActiveId} />
       </div>
+      <UnreadBanner lines={unread} />
       <div className="row">
         <button className="btn btn-primary" onClick={copy}>
           {copied ? "Copied" : "Copy all questions"}

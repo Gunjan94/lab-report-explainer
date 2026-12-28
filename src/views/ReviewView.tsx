@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
-import { EmptyState, RangeBar, ReportSelect, StatusBadge, countStatuses } from "../components/common";
+import { EmptyState, RangeBar, ReportSelect, StatusBadge, UnreadBanner, countStatuses } from "../components/common";
 import type { ReportsApi } from "../hooks/useReports";
-import { provenanceText } from "../lib/export";
+import { conflictNote, provenanceText, resultStatusLabel } from "../lib/export";
 import { applyEdit, blankResult, parseReportText, type ResultEdit } from "../lib/parser";
-import { classify } from "../lib/ranges";
+import { resultStatus } from "../lib/ranges";
 import type { LabResult, Report, Status } from "../lib/types";
 
-type Filter = "all" | "out" | "normal" | "unknown";
+type Filter = "all" | "out" | "normal" | "unknown" | "conflict";
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "out", label: "Outside range" },
   { id: "normal", label: "In range" },
   { id: "unknown", label: "Range unknown" },
+  { id: "conflict", label: "Conflicts" },
 ];
 
 function matches(filter: Filter, s: Status): boolean {
@@ -26,7 +27,9 @@ export function ReviewView({ api, goReports }: { api: ReportsApi; goReports: () 
   const [focusLine, setFocusLine] = useState(0);
   const report = api.active;
 
-  const skipped = useMemo(() => (report ? parseReportText(report.rawText).skippedLines : []), [report]);
+  const parsed = useMemo(() => (report ? parseReportText(report.rawText) : null), [report]);
+  const skipped = parsed?.skippedLines ?? [];
+  const unread = parsed?.unread ?? [];
 
   useEffect(() => {
     if (focusLine > 0) document.getElementById(`src-line-${focusLine}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -51,7 +54,7 @@ export function ReviewView({ api, goReports }: { api: ReportsApi; goReports: () 
   const addRow = () => api.updateReport(report.id, (r) => ({ ...r, results: [...r.results, blankResult()] }));
   const patch = (p: Partial<Report>) => api.updateReport(report.id, (r) => ({ ...r, ...p }));
 
-  const rows = report.results.filter((r) => matches(filter, classify(r.value, r.range)));
+  const rows = report.results.filter((r) => matches(filter, resultStatus(r)));
   const usedLines = new Set(report.results.map((r) => r.lineNumber).filter((n) => n > 0));
   const lines = report.rawText.split("\n");
 
@@ -77,6 +80,8 @@ export function ReviewView({ api, goReports }: { api: ReportsApi; goReports: () 
       </div>
       {!report.date && <p className="note note-warn">This report has no date, so it is left out of trends.</p>}
 
+      <UnreadBanner lines={unread} tooLong={parsed?.tooLong} />
+
       <div className="tiles" aria-label="Summary">
         <div className="tile tile-out" data-testid="tile-out">
           <span className="tile-num">{counts.out}</span>
@@ -94,6 +99,16 @@ export function ReviewView({ api, goReports }: { api: ReportsApi; goReports: () 
           <span>Range unknown</span>
           <small>No usable range, so no judgement</small>
         </div>
+        <div className="tile tile-conflict" data-testid="tile-conflict">
+          <span className="tile-num">{counts.conflict}</span>
+          <span>Conflicts with lab flag</span>
+          <small>Printed flag and range disagree</small>
+        </div>
+        <div className="tile tile-unread" data-testid="tile-unread">
+          <span className="tile-num">{unread.length}</span>
+          <span>Lines not read</span>
+          <small>Not counted above, check the source</small>
+        </div>
       </div>
 
       <div className="chips" role="group" aria-label="Filter results">
@@ -105,7 +120,7 @@ export function ReviewView({ api, goReports }: { api: ReportsApi; goReports: () 
       </div>
 
       <div className="table-wrap">
-        <table className="results" data-testid="results-table">
+        <table className="results stack" data-testid="results-table">
           <thead>
             <tr>
               <th>Test</th>
@@ -172,14 +187,14 @@ function ResultRow({
   onFocusLine: (n: number) => void;
   active: boolean;
 }) {
-  const status = classify(r.value, r.range);
+  const status = resultStatus(r);
   const label = r.name || "new row";
   return (
     <tr className={`row-${status} ${active ? "is-active" : ""}`} data-testid="result-row" data-status={status}>
-      <td>
+      <td data-label="Test">
         <input aria-label={`Test name, ${label}`} value={r.name} onChange={(e) => edit(r.id, { name: e.target.value })} placeholder="Test name" />
       </td>
-      <td>
+      <td data-label="Result">
         <input
           aria-label={`Value, ${label}`}
           className="num"
@@ -189,10 +204,10 @@ function ResultRow({
         />
         {r.valueText && r.value === null && <div className="hint">Not a plain number</div>}
       </td>
-      <td>
+      <td data-label="Unit">
         <input aria-label={`Unit, ${label}`} className="unit" value={r.unit} onChange={(e) => edit(r.id, { unit: e.target.value })} />
       </td>
-      <td>
+      <td data-label="Reference range">
         <input
           aria-label={`Reference range, ${label}`}
           value={r.rangeText}
@@ -203,12 +218,19 @@ function ResultRow({
           {provenanceText(r)}
         </div>
       </td>
-      <td>
-        <StatusBadge status={status} />
+      <td data-label="Status">
+        <StatusBadge status={status} label={resultStatusLabel(r)} />
         <RangeBar value={r.value} range={r.range} status={status} />
-        {r.printedFlag && <div className="hint">Lab printed “{r.printedFlag}”</div>}
+        {status === "conflict" ? (
+          <div className="hint hint-conflict" role="alert">
+            {conflictNote(r)}
+          </div>
+        ) : (
+          r.printedFlag && <div className="hint">Lab printed “{r.printedFlag}”</div>
+        )}
+        {status === "unknown" && r.rangeIssue && <div className="hint">Enter the range that applies to you in the Reference range box.</div>}
       </td>
-      <td className="src">
+      <td className="src" data-label="Source line">
         {r.sourceLine ? (
           <button className="linkish" onClick={() => onFocusLine(r.lineNumber)} aria-label={`Show line ${r.lineNumber} in source text`}>
             <span className="lineno">L{r.lineNumber}</span>
